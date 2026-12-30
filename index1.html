@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Aravali House, a 3D hotel tour</title>
+<meta name="claude:search" content="A demo luxury hotel website with an interactive 3D tour of the exterior, banquet hall, bedroom, living room and kitchen. Visitors rotate, zoom and inspect objects, view a room gallery and send a booking request on WhatsApp.">
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Mulish:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f2;--ink:#14302c;--card:#fff;--brass:#a8823f;--line:#cbd5d0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f2421;--ink:#e8efeb;--card:#17332e;--line:#2f4f49;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f2421;--ink:#e8efeb;--card:#17332e;--line:#2f4f49;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Mulish,sans-serif}
+h1,h2{font-family:Marcellus,serif;font-weight:400;margin:0 0 .4em;line-height:1.15}
+header,section{max-width:1100px;margin:auto;padding:24px 16px}
+h1{font-size:clamp(2rem,6vw,3.6rem)}
+#stage{position:relative;height:min(68vh,620px);background:linear-gradient(#bcd3d6,#efe6d2);touch-action:none;cursor:grab;overflow:hidden}
+#stage canvas{display:block}
+#hint{position:absolute;left:12px;bottom:10px;right:110px;color:#14302c;font-size:14px;pointer-events:none}
+.zoom{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+button,input,select,.wa{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:9px 14px;border-radius:2px}
+button,.wa{cursor:pointer}button[aria-pressed=true],.primary{background:var(--brass);border-color:var(--brass);color:#fff}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.grid button{padding:0;text-align:left}.grid img{width:100%;display:block;background:linear-gradient(#bcd3d6,#efe6d2)}.grid span{display:block;padding:10px 12px}
+label{display:grid;font-size:14px}
+.wa{position:fixed;right:14px;bottom:calc(72px + env(safe-area-inset-bottom,0px));background:#146c43;border-color:#146c43;color:#fff;text-decoration:none;border-radius:30px}
+#stage,.grid img{background:linear-gradient(#37b6ff,#ffe3b3)}
+h1,h2{color:#d6336c}
+button[aria-pressed=true],.primary{background:#d6336c;border-color:#d6336c}
+.wa{background:#128c4a}
+</style></head><body>
+<header><h1>The Aravali House</h1><p>Walk around the building, step into a suite or the banquet hall, and pick up the details before you book.</p>
+<nav id="tabs"></nav>
+<div id="stage"><div id="hint">Drag to turn. Scroll or pinch to zoom. Tap an object to inspect it.</div>
+<div class="zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div></div>
+<nav><button id="back" hidden>Back to the room</button></nav></header>
+<section><h2>Highlights</h2><div class="grid" id="highlights"></div></section>
+<section><h2>Room gallery</h2><div class="grid" id="gallery"></div></section>
+<section><h2>Check availability</h2>
+<div class="grid">
+<label>Room<select id="room"><option>Garden Room</option><option>Terrace Suite</option><option>Family Residence</option></select></label>
+<label>Check in<input type="date" id="a"></label><label>Check out<input type="date" id="b"></label>
+<label>Your name<input id="name" autocomplete="name"></label></div>
+<p id="status" role="status">Choose your dates to see availability.</p>
+<button class="primary" id="send" disabled>Send booking request</button>
+<p><small>Demo: availability and the WhatsApp number are samples.</small></p></section>
+<a class="wa" id="wa" target="_blank" rel="noopener">WhatsApp us</a>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),PHONE='910000000000';
+const wa=t=>'https://wa.me/'+PHONE+'?text='+encodeURIComponent(t);
+$('wa').href=wa('Hello, I have a question about The Aravali House.');
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('a').min=$('b').min=iso(new Date());
+function check(){const a=$('a').value,b=$('b').value;let m='Choose your dates to see availability.',ok=false;
+ if(a&&b){if(a<iso(new Date())||b<=a)m='Pick a check-in from today and a later check-out.';
+ else{const busy=(new Date(a).getDate()+$('room').selectedIndex)%5===0;ok=!busy;m=busy?'That room is taken on your check-in date. Try another room or date.':$('room').value+' is available for your dates.'}}
+ $('status').textContent=m;$('send').disabled=!ok}
+['room','a','b'].forEach(i=>$(i).onchange=check);
+$('send').onclick=()=>window.open(wa(`Booking request: ${$('room').value}, ${$('a').value} to ${$('b').value}. Name: ${$('name').value||'not given'}`),'_blank');
+
+try{
+const stage=$('stage'),R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.outputEncoding=THREE.sRGBEncoding;
+stage.prepend(R.domElement);
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(42,1,.1,200);
+S.add(new THREE.HemisphereLight(0xfff4e0,0x40504a,.75));
+const sun=new THREE.DirectionalLight(0xffdcae,.8);sun.position.set(6,10,7);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;
+Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});S.add(sun);
+const M=(c,r=.7,m=0,e=0)=>{const x=new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,emissive:e});x.color.convertSRGBToLinear();return x};
+const wood=M(0xa85a2a,.45),linen=M(0xfff8ee,.95),teal=M(0x008f85,.7),brass=M(0xf2b233,.3,.5),stone=M(0xf7d9a8),glass=M(0x2fb8e6,.08,.4,0x102a40),steel=M(0xb9c0c2,.25,.85),dark=M(0x1c2422,.3,.3),leaf=M(0x2fa84f),red=M(0xe0453a,.4),glow=M(0xffe2a8,.5,0,0xc9903a);
+function mesh(g,geo,m,x,y,z){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;g.add(o);return o}
+const box=(g,w,h,d,m,x,y,z)=>mesh(g,new THREE.BoxGeometry(w,h,d),m,x,y,z);
+const cyl=(g,a,b,h,m,x,y,z)=>mesh(g,new THREE.CylinderGeometry(a,b,h,32),m,x,y,z);
+const ball=(g,r,m,x,y,z)=>mesh(g,new THREE.SphereGeometry(r,24,16),m,x,y,z);
+function item(room,name){const g=new THREE.Group();g.name=name;room.add(g);return g}
+function shell(w=stone,f=wood){const r=new THREE.Group();box(r,9,.2,7,f,0,-.1,0);box(r,9,3.4,.2,w,0,1.7,-3.5);box(r,.2,3.4,7,w,-4.5,1.7,0);return r}
+function lamp(g,x,y,z){cyl(g,.04,.12,.5,brass,x,y+.25,z);cyl(g,.18,.28,.3,glow,x,y+.6,z)}
+
+function exterior(){const r=new THREE.Group();cyl(r,9,9,.2,M(0x6cc24a),0,-.1,0);
+ const b=item(r,'Main building');box(b,6,3.6,3,stone,0,1.8,-1);
+ [-3.9,3.9].forEach(x=>{const w=item(r,x<0?'West wing':'East wing');box(w,1.8,2.6,4,stone,x,1.3,-.5);box(w,2,.15,4.2,teal,x,2.68,-.5);for(let z=-1.8;z<1.5;z+=1)for(let y=.8;y<2.3;y+=1.1)box(w,.06,.65,.5,glass,x+(x<0?-.91:.91),y,z);for(const dx of[-.4,.4])for(let y=.8;y<2.3;y+=1.1)box(w,.45,.65,.06,glass,x+dx,y,1.52)});
+ for(let x=-2.4;x<=2.4;x+=.96)for(let y=1.9;y<3.3;y+=1){box(b,.5,.7,.08,glass,x,y,.52);box(b,.7,.07,.3,brass,x,y-.4,.62)}
+ box(b,6.3,.2,3.3,teal,0,3.7,-1);const d=ball(b,1,brass,0,3.8,-1);d.scale.y=.8;cyl(b,.02,.06,.7,brass,0,4.9,-1);
+ const p=item(r,'Entrance portico');box(p,2.6,.18,1.6,teal,0,1.35,1.2);[-1.1,1.1].forEach(x=>cyl(p,.09,.11,1.3,linen,x,.65,1.8));box(p,1,1.15,.08,glow,0,.58,.53);
+ const pool=item(r,'Reflecting pool');box(pool,3.4,.12,1.5,linen,0,.04,4);box(pool,3.1,.14,1.2,glass,0,.06,4);
+ [-5,-3,3,5].forEach(x=>{const t=item(r,'Garden tree');cyl(t,.08,.12,1,wood,x,.5,3);ball(t,.6,leaf,x,1.4,3)});return r}
+function bedroom(){const r=shell();const bed=item(r,'King bed');box(bed,3,.4,3.2,wood,0,.25,-1.7);box(bed,2.8,.35,3,linen,0,.6,-1.65);box(bed,2.85,.1,1.3,teal,0,.82,-.75);box(bed,3.3,1.5,.2,teal,0,1,-3.25);
+ [-.7,.7].forEach(x=>{const p=item(r,'Down pillow');ball(p,.5,linen,x,.94,-2.65).scale.set(1.15,.4,.7)});
+ [-2.1,2.1].forEach(x=>{const n=item(r,'Bedside table and lamp');box(n,.7,.6,.7,wood,x,.3,-2.95);lamp(n,x,.6,-2.95)});
+ const w=item(r,'Wardrobe');box(w,.8,2.8,2.2,wood,-4,1.4,0);[-.15,.15].forEach(z=>box(w,.05,.6,.05,brass,-3.57,1.4,z));box(w,.02,2.7,.03,dark,-3.59,1.4,0);
+ box(r,4.2,.03,2.6,linen,0,.02,.6);return r}
+function living(){const r=shell(M(0x4a3f8f),M(0x7a3f22,.5)),teal=M(0xec5f8f,.85);box(r,5.6,.03,3.6,M(0xf6b93b,.95),0,.02,-.8);[-1.6,0,1.6].forEach(z=>{box(r,.04,2,1.3,glow,-4.38,1.9,z);box(r,.06,2.2,.25,red,-4.33,1.9,z+.75)});const pl=item(r,'Indoor palm');cyl(pl,.3,.22,.5,brass,3.7,.25,-2.8);for(let i=0;i<7;i++)ball(pl,.3,leaf,3.7+Math.cos(i)*.3,.8+i*.17,-2.8+Math.sin(i)*.3);const s=item(r,'Velvet sofa');box(s,3.4,.45,1.2,teal,0,.4,-2.3);box(s,3.4,.8,.35,teal,0,.95,-2.85);[-1.85,1.85].forEach(x=>box(s,.35,.8,1.2,teal,x,.6,-2.3));[-1.05,0,1.05].forEach(x=>box(s,1,.18,.95,teal,x,.71,-2.2));[-1.3,1.3].forEach(x=>box(s,.55,.45,.18,brass,x,1.05,-2.55).rotation.x=-.2);
+ const t=item(r,'Marble coffee table');cyl(t,.8,.8,.1,linen,0,.55,-.4);cyl(t,.25,.45,.5,brass,0,.25,-.4);ball(t,.18,teal,.2,.78,-.4);
+ const c=item(r,'Lounge chair');box(c,1,.35,1,linen,2.8,.45,-.3);box(c,.25,1,1,linen,3.35,.85,-.3);[2.4,3.3].forEach(x=>[-.7,.1].forEach(z=>cyl(c,.04,.03,.3,wood,x,.15,z)));
+ const a=item(r,'Framed artwork');box(a,2,1.2,.06,brass,0,2.3,-3.37);box(a,1.85,1.05,.07,teal,0,2.3,-3.36);ball(a,.3,glow,.35,2.35,-3.33).scale.z=.1;
+ const l=item(r,'Floor lamp');cyl(l,.03,.03,1.5,brass,-2.9,.75,-2.6);lamp(l,-2.9,1.4,-2.6);return r}
+function kitchen(){const r=shell(M(0xffe58a),M(0xf4f4f0,.3));for(let x=-4;x<=4;x++)for(let z=-3;z<=3;z++)if((x+z)%2)box(r,1,.02,1,dark,x,.01,z);for(let x=-2.7;x<=1.9;x+=.3)for(let y=1.15;y<1.9;y+=.3)box(r,.27,.27,.03,linen,x,y,-3.38);[-1.2,.6].forEach(x=>{const p=item(r,'Pendant light');cyl(p,.015,.015,1,dark,x,3,-.4);cyl(p,.12,.3,.3,red,x,2.4,-.4);ball(p,.13,glow,x,2.22,-.4)});const k=item(r,'Modular cabinets');for(let x=-2.4;x<=1.6;x+=1){box(k,.96,.9,.8,red,x,.45,-3);box(k,.4,.04,.04,brass,x,.75,-2.57);box(k,.96,.9,.45,linen,x,2.5,-3.18)}box(k,5.1,.1,.9,linen,-.4,.95,-3);
+ const h=item(r,'Hob and oven');box(h,.9,.03,.6,dark,-.4,1.02,-3);[-.6,-.2].forEach(x=>cyl(h,.14,.14,.02,steel,x,1.04,-3));box(h,.75,.55,.04,dark,-.4,.42,-2.58);
+ const f=item(r,'Refrigerator');box(f,1.1,2.5,.9,steel,2.9,1.25,-3);box(f,.05,1,.06,dark,2.5,1.5,-2.52);
+ const i=item(r,'Kitchen island');box(i,2.8,.9,1.1,red,-.3,.45,-.4);box(i,3,.1,1.3,linen,-.3,.95,-.4);ball(i,.15,brass,.4,1.12,-.4);
+ [-1.2,-.3,.6].forEach(x=>{const s=item(r,'Bar stool');cyl(s,.3,.3,.12,red,x,.75,.7);cyl(s,.04,.04,.7,brass,x,.35,.7);cyl(s,.25,.25,.04,brass,x,.02,.7)});return r}
+
+function hall(){const r=shell();const s=item(r,'Stage and floral arch');box(s,4,.35,1.5,wood,0,.18,-2.6);[-1.5,1.5].forEach(x=>cyl(s,.07,.07,2.2,brass,x,1.45,-3));box(s,3.15,.14,.14,brass,0,2.55,-3);for(let x=-1.5;x<=1.5;x+=.3)ball(s,.17,x%.6?leaf:linen,x,2.68,-3);box(s,2.6,1.8,.05,teal,0,1.35,-3.3);
+ [-2.5,0,2.5].forEach((x,n)=>{const t=item(r,'Banquet table');const z=n===1?1.4:0;cyl(t,.7,.7,.08,linen,x,.75,z);cyl(t,.1,.35,.7,brass,x,.36,z);ball(t,.18,leaf,x,.95,z);[[-1,0],[1,0],[0,-1],[0,1]].forEach(([a,b])=>{box(t,.4,.1,.4,teal,x+a*.95,.45,z+b*.95);box(t,a?.08:.4,.6,a?.4:.08,teal,x+a*1.15,.75,z+b*1.15);cyl(t,.04,.04,.4,brass,x+a*.95,.2,z+b*.95)})});
+ const c=item(r,'Chandelier');cyl(c,.03,.03,.7,brass,0,3.45,0);cyl(c,.7,.45,.12,brass,0,3.05,0);for(let i=0;i<8;i++)ball(c,.11,glow,Math.cos(i*.785)*.65,2.9,Math.sin(i*.785)*.65);return r}
+const views={Exterior:[exterior,.5,1.25,19,1.5],'Banquet hall':[hall,.5,1.1,12,1],Bedroom:[bedroom,.55,1.15,11,1],'Living room':[living,.45,1.15,11,1],Kitchen:[kitchen,.4,1.12,11,1]};
+let room,solo,cur,yaw=0,pitch=1.2,dist=20,ty=1,T={},touched=false;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function goal(){const v=views[cur];T={yaw:v[1],pitch:v[2],dist:v[3]*Math.max(1,1.15/C.aspect),ty:v[4]}}
+function show(n){if(solo){S.remove(solo);solo=null}if(room)S.remove(room);cur=n;room=views[n][0]();S.add(room);goal();yaw=T.yaw-(still?0:.7);dist=T.dist*(still?1:1.25);$('back').hidden=true;
+ [...$('tabs').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===n))}
+function inspect(g){solo=g.clone();const bx=new THREE.Box3().setFromObject(solo),c=bx.getCenter(new THREE.Vector3()),s=bx.getSize(new THREE.Vector3()).length();solo.position.sub(c);solo.position.y+=1;room.visible=false;S.add(solo);T.ty=1;T.dist=Math.max(2.5,s*1.6/Math.min(1,C.aspect));$('back').hidden=false;$('hint').textContent=g.name}
+$('back').onclick=()=>{S.remove(solo);solo=null;room.visible=true;goal();$('back').hidden=true;$('hint').textContent='Tap an object to inspect it.'};
+const zoom=f=>T.dist=Math.min(40,Math.max(2,T.dist*f));
+$('in').onclick=()=>zoom(.82);$('out').onclick=()=>zoom(1.22);
+const P=new Map();let moved=0;const el=R.domElement;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);P.set(e.pointerId,e);if(P.size===1)moved=0;touched=true};
+el.onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;const dx=e.clientX-p.clientX,dy=e.clientY-p.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+ if(P.size===2){const o=[...P].find(q=>q[0]!==e.pointerId)[1],d=q=>Math.hypot(q.clientX-o.clientX,q.clientY-o.clientY);zoom(d(p)/d(e));moved=99}
+ else{T.yaw-=dx*.008;T.pitch=Math.min(1.5,Math.max(.4,T.pitch-dy*.006))}P.set(e.pointerId,e)};
+el.onpointercancel=e=>P.delete(e.pointerId);
+el.onpointerup=e=>{P.delete(e.pointerId);if(moved>6||solo)return;const b=el.getBoundingClientRect(),ray=new THREE.Raycaster();
+ ray.setFromCamera({x:(e.clientX-b.left)/b.width*2-1,y:1-(e.clientY-b.top)/b.height*2},C);const h=ray.intersectObjects(room.children,true)[0];
+ if(h){let o=h.object;while(o.parent!==room)o=o.parent;if(o.name)inspect(o)}};
+el.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY>0?1.1:.9)},{passive:false});
+function size(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}
+function place(){C.position.set(dist*Math.sin(pitch)*Math.sin(yaw),ty+dist*Math.cos(pitch),dist*Math.sin(pitch)*Math.cos(yaw));C.lookAt(0,ty,0);R.render(S,C)}
+size();addEventListener('resize',()=>{size();if(!solo)goal()});
+Object.keys(views).forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>show(n);$('tabs').append(b)});
+Object.keys(views).forEach(n=>{show(n);({yaw,pitch,dist,ty}=T);place();const c=document.createElement('button');c.innerHTML=`<img alt="${n}" src="${el.toDataURL('image/png')}"><span>${n}</span>`;c.onclick=()=>{show(n);stage.scrollIntoView({behavior:'smooth'})};$('gallery').append(c)});
+[['Bedroom','King bed'],['Living room','Velvet sofa'],['Banquet hall','Chandelier'],['Kitchen','Kitchen island']].forEach(([n,o])=>{show(n);inspect(room.children.find(g=>g.name===o));({dist,ty}=T);yaw=.6;pitch=1.15;place();const c=document.createElement('button');c.innerHTML=`<img alt="${o}" src="${el.toDataURL()}"><span>${o}</span>`;c.onclick=()=>{show(n);stage.scrollIntoView({behavior:'smooth'})};$('highlights').append(c)});
+$('hint').textContent='Drag to turn. Scroll or pinch to zoom. Tap an object to inspect it.';
+show('Exterior');
+(function loop(){const k=still?1:.07;if(cur==='Exterior'&&!touched&&!still)T.yaw+=.002;yaw+=(T.yaw-yaw)*k;pitch+=(T.pitch-pitch)*k;dist+=(T.dist-dist)*k;ty+=(T.ty-ty)*k;place();requestAnimationFrame(loop)})();
+}catch(e){$('hint').textContent='The 3D tour could not start. Try reloading in a browser with WebGL turned on.'}
+</script></body></html>
